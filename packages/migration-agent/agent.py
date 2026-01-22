@@ -1,18 +1,12 @@
 #!/usr/bin/env python3
-"""
-MigrationMate Agent - Automated dependency migration using Perplexity API
-Implements Judge Pattern and Verification Loops for safe dependency updates
-"""
 
 import json
-import os
 import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime
 from pathlib import Path
-from typing import Dict, Optional, Tuple
+from typing import Dict, Optional
 
 import requests
 from github import Github
@@ -20,7 +14,6 @@ from github.GithubException import GithubException
 
 
 class MigrationMate:
-    """Main agent class for dependency migration"""
 
     def __init__(self, repo_url: str, github_token: str, perplexity_api_key: str):
         self.repo_url = repo_url
@@ -32,7 +25,6 @@ class MigrationMate:
         self._parse_repo_url()
 
     def _parse_repo_url(self):
-        """Extract owner and repo name from GitHub URL"""
         url = self.repo_url.rstrip('/')
         if url.endswith('.git'):
             url = url[:-4]
@@ -41,7 +33,6 @@ class MigrationMate:
         self.owner = parts[-2]
 
     def run(self) -> Dict:
-        """Main orchestration method"""
         try:
             print("Cloning repository", file=sys.stderr)
             self._clone_repo()
@@ -67,7 +58,7 @@ class MigrationMate:
             if not self._verify():
                 return {"status": "verification_failed", "error": "npm install failed"}
 
-            print("Validating changes with Judge", file=sys.stderr)
+            print("Validating changes", file=sys.stderr)
             judge_result = self._judge_validation(original_content, updated_content, outdated)
             if not judge_result.get("approved", False):
                 return {
@@ -92,7 +83,6 @@ class MigrationMate:
                 shutil.rmtree(self.repo_path, ignore_errors=True)
 
     def _clone_repo(self):
-        """Clone repository to temporary directory"""
         timestamp = int(time.time())
         self.repo_path = Path(tempfile.gettempdir()) / f"migration-{timestamp}"
 
@@ -109,7 +99,6 @@ class MigrationMate:
             raise Exception("Git clone timed out after 60 seconds")
 
     def _scan_dependencies(self, content: str) -> list:
-        """Scan package.json for outdated dependency patterns"""
         try:
             data = json.loads(content)
             outdated = []
@@ -127,7 +116,6 @@ class MigrationMate:
             return []
 
     def _generate_fix(self, original_content: str, outdated: list) -> Optional[str]:
-        """Call Perplexity API to generate updated package.json"""
         url = "https://api.perplexity.ai/chat/completions"
         headers = {
             "Authorization": f"Bearer {self.perplexity_api_key}",
@@ -136,8 +124,8 @@ class MigrationMate:
 
         outdated_list = "\n".join([f"{item['name']}: {item['version']}" for item in outdated])
         system_prompt = (
-            "You are a dependency migration specialist for Spotify's Fleet Management system. "
-            "Your job is to update outdated npm dependencies in package.json files. "
+            "You are a dependency migration specialist. "
+            "Update outdated npm dependencies in package.json files. "
             "Update only the versions specified, ensure peer dependency compatibility, and make no other changes."
         )
         user_prompt = (
@@ -161,39 +149,19 @@ class MigrationMate:
             result = response.json()
             content = result["choices"][0]["message"]["content"].strip()
 
-            # Extract JSON from response (handle markdown code blocks)
             if "```json" in content:
                 content = content.split("```json")[1].split("```")[0].strip()
             elif "```" in content:
                 content = content.split("```")[1].split("```")[0].strip()
 
-            # Validate JSON
             json.loads(content)
             return content
 
-        except requests.exceptions.RequestException as e:
-            print(f"Perplexity API error: {e}", file=sys.stderr)
-            # Retry once
-            try:
-                time.sleep(2)
-                response = requests.post(url, json=payload, headers=headers, timeout=120)
-                response.raise_for_status()
-                result = response.json()
-                content = result["choices"][0]["message"]["content"].strip()
-                if "```json" in content:
-                    content = content.split("```json")[1].split("```")[0].strip()
-                elif "```" in content:
-                    content = content.split("```")[1].split("```")[0].strip()
-                json.loads(content)
-                return content
-            except Exception:
-                return None
         except Exception as e:
             print(f"Error generating fix: {e}", file=sys.stderr)
             return None
 
     def _verify(self) -> bool:
-        """Run npm install to verify changes work"""
         try:
             result = subprocess.run(
                 ["npm", "install"],
@@ -209,7 +177,6 @@ class MigrationMate:
             return False
 
     def _judge_validation(self, original: str, updated: str, outdated: list) -> Dict:
-        """Call Perplexity Judge to validate changes"""
         url = "https://api.perplexity.ai/chat/completions"
         headers = {
             "Authorization": f"Bearer {self.perplexity_api_key}",
@@ -218,7 +185,7 @@ class MigrationMate:
 
         outdated_list = "\n".join([f"{item['name']}: {item['version']}" for item in outdated])
         system_prompt = (
-            "You are a code review judge for Spotify's Fleet Management system. "
+            "You are a code review judge. "
             "Evaluate whether the changes strictly match the migration task. "
             "Reject if changes go beyond updating specified dependencies, disable tests, or modify unrelated code. "
             "Respond with JSON: {\"approved\": true/false, \"reason\": \"brief explanation\"}"
@@ -245,7 +212,6 @@ class MigrationMate:
             result = response.json()
             content = result["choices"][0]["message"]["content"].strip()
 
-            # Extract JSON from response
             if "```json" in content:
                 content = content.split("```json")[1].split("```")[0].strip()
             elif "```" in content:
@@ -256,18 +222,15 @@ class MigrationMate:
 
         except Exception as e:
             print(f"Judge validation error: {e}", file=sys.stderr)
-            # Default to approved if Judge fails (fail open)
             return {"approved": True, "reason": "Judge validation failed, defaulting to approved"}
 
     def _create_pr(self, updated_content: str) -> Optional[str]:
-        """Create GitHub pull request"""
         try:
             gh = Github(self.github_token)
             repo = gh.get_repo(f"{self.owner}/{self.repo_name}")
 
             branch_name = f"migration-mate-{int(time.time())}"
 
-            # Create and checkout branch
             subprocess.run(
                 ["git", "checkout", "-b", branch_name],
                 cwd=self.repo_path,
@@ -275,7 +238,6 @@ class MigrationMate:
                 check=True
             )
 
-            # Commit changes
             subprocess.run(
                 ["git", "add", "package.json"],
                 cwd=self.repo_path,
@@ -284,13 +246,12 @@ class MigrationMate:
             )
 
             subprocess.run(
-                ["git", "commit", "-m", "[Fleet Management] Update outdated dependencies"],
+                ["git", "commit", "-m", "Update outdated dependencies"],
                 cwd=self.repo_path,
                 capture_output=True,
                 check=True
             )
 
-            # Push branch
             remote_url = f"https://{self.github_token}@github.com/{self.owner}/{self.repo_name}.git"
             subprocess.run(
                 ["git", "remote", "set-url", "origin", remote_url],
@@ -306,14 +267,9 @@ class MigrationMate:
                 check=True
             )
 
-            # Create PR
             pr = repo.create_pull(
-                title="[Fleet Management] Update outdated dependencies",
-                body=(
-                    "Automated dependency update by Background Agent.\n\n"
-                    "This PR was created by MigrationMate using the Judge Pattern and Verification Loops "
-                    "to ensure safe dependency updates across the fleet."
-                ),
+                title="Update outdated dependencies",
+                body="Automated dependency update by MigrationMate.",
                 head=branch_name,
                 base="main"
             )
@@ -333,7 +289,6 @@ class MigrationMate:
 
 
 def main():
-    """Entry point for CLI usage"""
     if len(sys.argv) < 4:
         print(json.dumps({"status": "error", "message": "Usage: agent.py <repo_url> <github_token> <perplexity_api_key>"}))
         sys.exit(1)
