@@ -1,0 +1,42 @@
+app:
+  title: MigrationMate
+  baseUrl: http://localhost:3000
+
+backend:
+  baseUrl: http://localhost:7007
+  listen:
+    port: 7007
+  csp:
+    connect-src: ["'self'", "http:", "https:"]
+  database:
+    client: better-sqlite3
+    connection: ':memory:'
+
+organization:
+  name: MigrationMate
+
+integrations:
+  github:
+    - host: github.com
+      token: ${GITHUB_TOKEN}
+
+catalog:
+  rules:
+    - allow: [Component, System, API, Resource, Location, Template]
+  locations:
+    - type: file
+      target: ./catalog-info.yaml
+    - type: file
+      target: ./templates/migration-mate-run/template.yaml
+    - type: file
+      target: ./examples/sample-service.yaml
+
+techdocs:
+  builder: 'local'
+  generator:
+    runIn: 'local'
+  publisher:
+    type: 'local'
+
+auth:
+  providers: {}

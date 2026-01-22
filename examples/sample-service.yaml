@@ -1,0 +1,24 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: sample-service
+  description: A sample service to test MigrationMate dependency migration
+  annotations:
+    github.com/project-slug: owner/sample-repo
+    backstage.io/techdocs-ref: dir:.
+spec:
+  type: service
+  lifecycle: production
+  owner: engineering
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: frontend-app
+  description: Sample frontend application
+  annotations:
+    github.com/project-slug: owner/frontend-app
+spec:
+  type: website
+  lifecycle: production
+  owner: engineering

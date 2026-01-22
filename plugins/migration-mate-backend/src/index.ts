@@ -1,0 +1,1 @@
+export { scaffolderModuleMigrationMate } from './module';

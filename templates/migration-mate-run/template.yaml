@@ -1,0 +1,38 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: migration-mate-run
+  title: Run Dependency Migration
+  description: Automatically update outdated dependencies using MigrationMate Background Agent
+  tags:
+    - migration
+    - dependencies
+    - fleet-management
+spec:
+  owner: engineering
+  type: service
+
+  parameters:
+    - title: Repository Information
+      required:
+        - repoUrl
+      properties:
+        repoUrl:
+          title: Repository URL
+          type: string
+          description: The GitHub repository URL to migrate dependencies
+          ui:autofocus: true
+          ui:options:
+            rows: 1
+
+  steps:
+    - id: run-migration
+      name: Run Migration
+      action: migration-mate:run
+      input:
+        repoUrl: ${{ parameters.repoUrl }}
+
+  output:
+    links:
+      - title: Pull Request
+        url: ${{ steps['run-migration'].output.prUrl }}
